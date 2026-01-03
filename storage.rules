@@ -1,0 +1,40 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Items images - organized by user and timestamp
+    match /items/{userId}/{fileName} {
+      // Allow read access to all users (for public browsing)
+      allow read: if true;
+      
+      // Allow upload only for authenticated users to their own folder
+      allow write: if request.auth != null 
+        && request.auth.uid == userId
+        && isValidImage(resource, request.resource);
+      
+      // Allow delete by owner or admin
+      allow delete: if request.auth != null 
+        && (request.auth.uid == userId || isAdmin());
+    }
+    
+    // Admin uploads (if needed)
+    match /admin/{fileName} {
+      allow read, write: if request.auth != null && isAdmin();
+    }
+  }
+  
+  // Admin check function
+  function isAdmin() {
+    return request.auth.token.email in [
+      'admin@campus.edu', 
+      'admin@nmiet.edu', 
+      'your-email@gmail.com'
+    ];
+  }
+  
+  // Image validation function
+  function isValidImage(existingResource, newResource) {
+    return newResource.size < 5 * 1024 * 1024  // 5MB limit
+      && newResource.contentType.matches('image/.*')  // Only images
+      && newResource.contentType in ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+  }
+}
